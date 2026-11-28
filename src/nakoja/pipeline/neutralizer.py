@@ -3,7 +3,7 @@
 from openai import OpenAI
 from ..config import DEFAULT_MODEL, DEFAULT_TEMPERATURE
 from ..schemas import ArticleSummary, NeutralArticle
-from .errors import PipelineError
+from .retry import parse_structured
 
 
 SYSTEM_PROMPT = """You are a master cross-border editor and historian of East Asian diplomacy.
@@ -60,23 +60,14 @@ Please produce:
 4. content_kr (Full neutral article in Korean)
 5. content_jp (Full neutral article in Japanese)"""
 
-    try:
-        completion = client.beta.chat.completions.parse(
-            model=model,
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": user_prompt},
-            ],
-            response_format=NeutralArticle,
-            temperature=DEFAULT_TEMPERATURE,
-        )
-    except Exception as exc:
-        raise PipelineError(f"중립 기사를 생성하지 못했습니다: {exc}") from exc
-
-    parsed = completion.choices[0].message.parsed
-    if parsed is None:
-        raise PipelineError(
-            "중립 기사가 구조화된 형식으로 돌아오지 않았습니다 "
-            "(모델이 거부했거나 출력이 길이 제한에 걸렸습니다)."
-        )
-    return parsed
+    return parse_structured(
+        client,
+        model=model,
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ],
+        response_format=NeutralArticle,
+        temperature=DEFAULT_TEMPERATURE,
+        what="중립 기사 생성",
+    )

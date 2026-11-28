@@ -9,7 +9,7 @@ the implicit linguistic framing and emotional undertones of both L1 languages
 from openai import OpenAI
 from ..config import DEFAULT_MODEL, DEFAULT_TEMPERATURE
 from ..schemas import ArticleSummary
-from .errors import PipelineError
+from .retry import parse_structured
 
 
 SYSTEM_PROMPT = """You are a neutral, objective international investigative journalist.
@@ -37,25 +37,14 @@ Article Body:
 
 Please extract the core verifiable facts, subjective/official positions, and synthesize a neutral intermediate English summary."""
 
-    try:
-        completion = client.beta.chat.completions.parse(
-            model=model,
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": user_prompt},
-            ],
-            response_format=ArticleSummary,
-            temperature=DEFAULT_TEMPERATURE,
-        )
-    except Exception as exc:
-        raise PipelineError(
-            f"{outlet}({country}) 기사의 영어 중간 요약을 생성하지 못했습니다: {exc}"
-        ) from exc
-
-    parsed = completion.choices[0].message.parsed
-    if parsed is None:
-        raise PipelineError(
-            f"{outlet}({country}) 기사의 영어 중간 요약이 구조화된 형식으로 돌아오지 "
-            "않았습니다 (모델이 거부했거나 출력이 길이 제한에 걸렸습니다)."
-        )
-    return parsed
+    return parse_structured(
+        client,
+        model=model,
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ],
+        response_format=ArticleSummary,
+        temperature=DEFAULT_TEMPERATURE,
+        what=f"{outlet}({country}) 기사의 영어 중간 요약",
+    )

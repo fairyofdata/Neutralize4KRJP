@@ -108,7 +108,13 @@ def run_app():
             "Developed by **Jiheon Baek**"
         )
 
-    client = OpenAI(api_key=user_api_key) if user_api_key else None
+    # max_retries lets the client itself ride out 429s and 5xx before the
+    # pipeline's own retries start; timeout keeps a hung call from stalling.
+    client = (
+        OpenAI(api_key=user_api_key, max_retries=4, timeout=90.0)
+        if user_api_key
+        else None
+    )
 
     # --- Header Banner ---
     st.markdown(

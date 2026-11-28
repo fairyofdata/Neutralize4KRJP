@@ -36,5 +36,8 @@ dev = [
 where = ["src"]
 
 [tool.pytest.ini_options]
+markers = [
+    "real_backoff: run with the shipped retry backoff instead of the zeroed test one",
+]
 pythonpath = ["src"]
 testpaths = ["tests"]
