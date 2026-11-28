@@ -6,5 +6,6 @@
 |---|---|---|---|
 | [0001](0001-standard-harness-shared-ci.md) | 표준 하네스와 공용 CI | 채택 | 2026-11-24 |
 | [0002](0002-repo-name-as-display-name.md) | 표기 이름을 저장소 이름 Neutralize4KRJP 하나로 | 채택 | 2026-11-27 |
+| [0003](0003-no-fabricated-fallbacks.md) | 실패한 단계는 가짜 결과를 돌려주지 않고 예외를 던진다 | 채택 | 2026-11-28 |
 
 옛 번호: 2026-11-28에 `docs/DECISIONS.md`에서 옮겼다. D1~D2 = 0001~0002(번호 그대로).

@@ -2,7 +2,8 @@
 
 from openai import OpenAI
 from ..config import DEFAULT_MODEL, DEFAULT_TEMPERATURE
-from ..schemas import ArticleSummary, NeutralArticle, PerspectiveComparison
+from ..schemas import ArticleSummary, NeutralArticle
+from .errors import PipelineError
 
 
 SYSTEM_PROMPT = """You are a master cross-border editor and historian of East Asian diplomacy.
@@ -69,29 +70,13 @@ Please produce:
             response_format=NeutralArticle,
             temperature=DEFAULT_TEMPERATURE,
         )
-        return completion.choices[0].message.parsed
+    except Exception as exc:
+        raise PipelineError(f"중립 기사를 생성하지 못했습니다: {exc}") from exc
 
-    except Exception:
-        # Graceful fallback
-        comparison = PerspectiveComparison(
-            shared_facts=korean_summary.key_facts + japanese_summary.key_facts,
-            korean_emphasis=korean_summary.stated_positions,
-            japanese_emphasis=japanese_summary.stated_positions,
-            framing_divergence="Differences in national focus and legal interpretation.",
+    parsed = completion.choices[0].message.parsed
+    if parsed is None:
+        raise PipelineError(
+            "중립 기사가 구조화된 형식으로 돌아오지 않았습니다 "
+            "(모델이 거부했거나 출력이 길이 제한에 걸렸습니다)."
         )
-        return NeutralArticle(
-            topic_summary="Bilateral issue coverage analysis",
-            comparison=comparison,
-            headline_kr="한일 관계 관련 양국 보도 분석 및 중립 기사",
-            headline_jp="日韓関係をめぐる両国報道の分析と中立記事",
-            content_kr=(
-                f"본 기사는 {korean_summary.outlet}과 {japanese_summary.outlet}의 보도를 종합한 것입니다.\n\n"
-                f"{korean_summary.outlet}은 다음과 같이 보도했습니다: {korean_summary.english_summary}\n\n"
-                f"반면 {japanese_summary.outlet}은 다음과 같이 보도했습니다: {japanese_summary.english_summary}"
-            ),
-            content_jp=(
-                f"本記事は{korean_summary.outlet}と{japanese_summary.outlet}の報道を統合したものです。\n\n"
-                f"{korean_summary.outlet}は次のように報じました：{korean_summary.english_summary}\n\n"
-                f"一方、{japanese_summary.outlet}は次のように報じました：{japanese_summary.english_summary}"
-            ),
-        )
+    return parsed

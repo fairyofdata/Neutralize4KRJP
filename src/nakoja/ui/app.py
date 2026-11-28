@@ -8,6 +8,7 @@ from openai import OpenAI
 
 from ..config import DEFAULT_MODEL, DATA_DIR, OUTLETS
 from ..schemas import ArticleSummary, PerspectiveComparison, NeutralArticle
+from ..pipeline.errors import PipelineError
 from ..pipeline.classifier import classify_titles
 from ..pipeline.selector import select_article_pair
 from ..pipeline.summarizer import summarize_to_intermediate_english
@@ -207,10 +208,14 @@ def run_app():
                     else:
                         with st.spinner("기사 제목들을 분석하여 분류 중..."):
                             titles = st.session_state.combined_df["title"].tolist()
-                            labels = classify_titles(titles, client, model=selected_model)
-                            st.session_state.combined_df["label"] = labels
-                            st.success("분류가 완료되었습니다!")
-                            st.dataframe(st.session_state.combined_df[["outlet", "title", "label"]], use_container_width=True)
+                            try:
+                                labels = classify_titles(titles, client, model=selected_model)
+                            except PipelineError as exc:
+                                st.error(f"분류하지 못했습니다 — {exc}")
+                            else:
+                                st.session_state.combined_df["label"] = labels
+                                st.success("분류가 완료되었습니다!")
+                                st.dataframe(st.session_state.combined_df[["outlet", "title", "label"]], use_container_width=True)
             else:
                 st.success("이미 분류된 데이터가 준비되어 있습니다.")
                 st.dataframe(st.session_state.combined_df[["outlet", "title", "label"]], use_container_width=True)
@@ -246,18 +251,21 @@ def run_app():
                         st.error("사이드바에 OpenAI API Key를 입력해주세요.")
                     else:
                         with st.spinner("양국 기사의 맥락을 비교하여 최적의 페어를 찾는 중..."):
-                            k_idx, j_idx, result_meta = select_article_pair(
-                                k_articles["title"].tolist(),
-                                j_articles["title"].tolist(),
-                                client,
-                                model=selected_model,
-                            )
-                            st.session_state.selected_k_idx = k_idx
-                            st.session_state.selected_j_idx = j_idx
-                            st.session_state.current_k_article = k_articles.iloc[k_idx]
-                            st.session_state.current_j_article = j_articles.iloc[j_idx]
+                            try:
+                                k_idx, j_idx, result_meta = select_article_pair(
+                                    k_articles["title"].tolist(),
+                                    j_articles["title"].tolist(),
+                                    client,
+                                    model=selected_model,
+                                )
+                            except PipelineError as exc:
+                                st.error(f"페어를 고르지 못했습니다 — {exc}")
+                            else:
+                                st.session_state.selected_k_idx = k_idx
+                                st.session_state.selected_j_idx = j_idx
+                                st.session_state.current_k_article = k_articles.iloc[k_idx]
+                                st.session_state.current_j_article = j_articles.iloc[j_idx]
 
-                            if result_meta:
                                 st.success(f"🎯 매칭 성공: {result_meta.common_topic}")
                                 st.info(f"**선정 사유:** {result_meta.selection_reason}")
             else:
@@ -294,21 +302,29 @@ def run_app():
                     st.error("사이드바에 OpenAI API Key를 입력해주세요.")
                 else:
                     with st.spinner("L1 편향을 배제하고 영어 요약을 생성하는 중..."):
-                        st.session_state.k_summary = summarize_to_intermediate_english(
-                            content=k_art["content"],
-                            outlet=k_art["outlet"],
-                            country="Korea",
-                            client=client,
-                            model=selected_model,
-                        )
-                        st.session_state.j_summary = summarize_to_intermediate_english(
-                            content=j_art["content"],
-                            outlet=j_art["outlet"],
-                            country="Japan",
-                            client=client,
-                            model=selected_model,
-                        )
-                        st.success("영어 중간 요약이 생성되었습니다!")
+                        try:
+                            # Both summaries, or neither: a half-filled pair would
+                            # read as a finished comparison in the next step.
+                            k_summary = summarize_to_intermediate_english(
+                                content=k_art["content"],
+                                outlet=k_art["outlet"],
+                                country="Korea",
+                                client=client,
+                                model=selected_model,
+                            )
+                            j_summary = summarize_to_intermediate_english(
+                                content=j_art["content"],
+                                outlet=j_art["outlet"],
+                                country="Japan",
+                                client=client,
+                                model=selected_model,
+                            )
+                        except PipelineError as exc:
+                            st.error(f"영어 중간 요약을 만들지 못했습니다 — {exc}")
+                        else:
+                            st.session_state.k_summary = k_summary
+                            st.session_state.j_summary = j_summary
+                            st.success("영어 중간 요약이 생성되었습니다!")
 
             if st.session_state.k_summary and st.session_state.j_summary:
                 col_res1, col_res2 = st.columns(2)
@@ -334,14 +350,18 @@ def run_app():
                     st.error("사이드바에 OpenAI API Key를 입력해주세요.")
                 else:
                     with st.spinner("양국의 시각을 대조하고 중립 기사를 집필하는 중..."):
-                        neutral_obj = generate_neutral_article(
-                            korean_summary=st.session_state.k_summary,
-                            japanese_summary=st.session_state.j_summary,
-                            client=client,
-                            model=selected_model,
-                        )
-                        st.session_state.neutral_result = neutral_obj
-                        st.success("🎉 중립 기사 생성이 완료되었습니다!")
+                        try:
+                            neutral_obj = generate_neutral_article(
+                                korean_summary=st.session_state.k_summary,
+                                japanese_summary=st.session_state.j_summary,
+                                client=client,
+                                model=selected_model,
+                            )
+                        except PipelineError as exc:
+                            st.error(f"중립 기사를 생성하지 못했습니다 — {exc}")
+                        else:
+                            st.session_state.neutral_result = neutral_obj
+                            st.success("🎉 중립 기사 생성이 완료되었습니다!")
 
             if st.session_state.neutral_result:
                 nr: NeutralArticle = st.session_state.neutral_result

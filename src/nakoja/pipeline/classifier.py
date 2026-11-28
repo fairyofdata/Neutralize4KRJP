@@ -4,6 +4,7 @@ from typing import List, Dict, Any, Optional
 from openai import OpenAI
 from ..config import DEFAULT_MODEL, DEFAULT_TEMPERATURE, SUPPORTED_CATEGORIES
 from ..schemas import TopicClassificationBatch, TitleClassificationItem
+from .errors import PipelineError
 
 
 SYSTEM_PROMPT = """You are an expert analyst of Korea-Japan international relations.
@@ -57,14 +58,17 @@ def classify_titles(
 
     except Exception:
         # Fallback to standard chat completion if structured output fails
-        response = client.chat.completions.create(
-            model=model,
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT + "\nOutput format: 1. [Category]\n2. [Category]"},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=DEFAULT_TEMPERATURE,
-        )
+        try:
+            response = client.chat.completions.create(
+                model=model,
+                messages=[
+                    {"role": "system", "content": SYSTEM_PROMPT + "\nOutput format: 1. [Category]\n2. [Category]"},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=DEFAULT_TEMPERATURE,
+            )
+        except Exception as exc:
+            raise PipelineError(f"기사 제목 분류에 실패했습니다: {exc}") from exc
         content = response.choices[0].message.content or ""
         labels = []
         lines = content.strip().split("\n")

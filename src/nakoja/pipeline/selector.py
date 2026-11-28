@@ -4,6 +4,7 @@ from typing import List, Tuple, Optional
 from openai import OpenAI
 from ..config import DEFAULT_MODEL, DEFAULT_TEMPERATURE
 from ..schemas import PairSelectionResult
+from .errors import PipelineError
 
 
 SYSTEM_PROMPT = """You are a senior diplomatic and media intelligence analyst specializing in Northeast Asia.
@@ -49,17 +50,26 @@ def select_article_pair(
             response_format=PairSelectionResult,
             temperature=DEFAULT_TEMPERATURE,
         )
-        result: PairSelectionResult = completion.choices[0].message.parsed
-        
-        # Convert 1-based index to 0-based
-        k_idx = result.korean_index - 1
-        j_idx = result.japanese_index - 1
+    except Exception as exc:
+        raise PipelineError(f"한일 기사 페어를 고르지 못했습니다: {exc}") from exc
 
-        if 0 <= k_idx < len(korean_titles) and 0 <= j_idx < len(japanese_titles):
-            return k_idx, j_idx, result
-        else:
-            return 0, 0, result
+    result = completion.choices[0].message.parsed
+    if result is None:
+        raise PipelineError(
+            "페어 선정 결과가 구조화된 형식으로 돌아오지 않았습니다 "
+            "(모델이 거부했거나 출력이 길이 제한에 걸렸습니다)."
+        )
 
-    except Exception:
-        # Simple fallback
-        return 0, 0, None
+    # Convert 1-based index to 0-based
+    k_idx = result.korean_index - 1
+    j_idx = result.japanese_index - 1
+
+    if not (0 <= k_idx < len(korean_titles) and 0 <= j_idx < len(japanese_titles)):
+        # Clamping to the first pair would report this result's reasoning for a
+        # pair the model did not choose, so refuse the answer instead.
+        raise PipelineError(
+            f"모델이 범위 밖의 기사 번호를 돌려줬습니다 "
+            f"(K{result.korean_index}/{len(korean_titles)}, J{result.japanese_index}/{len(japanese_titles)})."
+        )
+
+    return k_idx, j_idx, result

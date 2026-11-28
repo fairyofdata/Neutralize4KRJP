@@ -2,6 +2,7 @@
 
 from unittest.mock import MagicMock
 import pytest
+from nakoja.pipeline.errors import PipelineError
 from nakoja.pipeline.classifier import classify_titles
 from nakoja.pipeline.selector import select_article_pair
 from nakoja.pipeline.summarizer import summarize_to_intermediate_english
@@ -126,3 +127,92 @@ def test_neutralizer_mock():
     neutral = generate_neutral_article(k_s, j_s, mock_client)
     assert "중앙일보" in neutral.content_kr
     assert "読売" in neutral.content_jp
+
+
+# ---------------------------------------------------------------------------
+# A failed step must raise, never return placeholder content: see
+# docs/adr/0003-no-fabricated-fallbacks.md
+# ---------------------------------------------------------------------------
+
+
+def _failing_client():
+    client = MagicMock()
+    client.beta.chat.completions.parse.side_effect = Exception("API error")
+    return client
+
+
+def _unparsed_client():
+    """A client whose call succeeds but returns no structured object."""
+    client = MagicMock()
+    completion = MagicMock()
+    completion.choices = [MagicMock(message=MagicMock(parsed=None))]
+    client.beta.chat.completions.parse.return_value = completion
+    return client
+
+
+@pytest.mark.parametrize("client_factory", [_failing_client, _unparsed_client])
+def test_summarizer_raises_instead_of_fabricating(client_factory):
+    with pytest.raises(PipelineError):
+        summarize_to_intermediate_english(
+            content="기사 본문 내용...",
+            outlet="JoongAng Ilbo",
+            country="Korea",
+            client=client_factory(),
+        )
+
+
+@pytest.mark.parametrize("client_factory", [_failing_client, _unparsed_client])
+def test_neutralizer_raises_instead_of_fabricating(client_factory):
+    k_s = ArticleSummary(
+        outlet="JoongAng", country="Korea", key_facts=["Fact 1"],
+        stated_positions=["KR"], english_summary="KR Eng",
+    )
+    j_s = ArticleSummary(
+        outlet="Yomiuri", country="Japan", key_facts=["Fact 1"],
+        stated_positions=["JP"], english_summary="JP Eng",
+    )
+    with pytest.raises(PipelineError):
+        generate_neutral_article(k_s, j_s, client_factory())
+
+
+@pytest.mark.parametrize("client_factory", [_failing_client, _unparsed_client])
+def test_selector_raises_instead_of_picking_the_first_pair(client_factory):
+    with pytest.raises(PipelineError):
+        select_article_pair(
+            korean_titles=["한일 정상회담"],
+            japanese_titles=["日韓首脳会談"],
+            client=client_factory(),
+        )
+
+
+def test_selector_raises_on_out_of_range_indices():
+    mock_client = MagicMock()
+    mock_result = PairSelectionResult(
+        korean_index=9,
+        japanese_index=1,
+        common_topic="Bilateral Summit",
+        selection_reason="Out of range on purpose",
+    )
+    mock_completion = MagicMock()
+    mock_completion.choices = [MagicMock(message=MagicMock(parsed=mock_result))]
+    mock_client.beta.chat.completions.parse.return_value = mock_completion
+
+    with pytest.raises(PipelineError):
+        select_article_pair(
+            korean_titles=["한일 정상회담"],
+            japanese_titles=["日韓首脳会談"],
+            client=mock_client,
+        )
+
+
+def test_selector_returns_none_for_empty_input():
+    assert select_article_pair([], ["日韓首脳会談"], MagicMock()) == (None, None, None)
+
+
+def test_classifier_raises_when_the_plain_retry_also_fails():
+    mock_client = MagicMock()
+    mock_client.beta.chat.completions.parse.side_effect = Exception("API error")
+    mock_client.chat.completions.create.side_effect = Exception("API error")
+
+    with pytest.raises(PipelineError):
+        classify_titles(["Title A"], mock_client)
