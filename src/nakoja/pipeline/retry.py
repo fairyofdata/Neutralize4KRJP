@@ -1,7 +1,7 @@
 """Retrying wrapper around OpenAI Structured Outputs calls.
 
-A step that fails should try again before giving up, and must never hand back a
-result the model did not produce (docs/adr/0003). The OpenAI client already
+A step that fails tries again before giving up (docs/adr/0004) and must never
+hand back a result the model did not produce (docs/adr/0003). The client already
 retries connection errors, 429 and 5xx on its own; this layer covers what it
 does not: a refusal, an empty `parsed`, or an answer that fails the caller's own
 sanity check.

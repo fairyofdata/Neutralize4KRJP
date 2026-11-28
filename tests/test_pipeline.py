@@ -221,7 +221,7 @@ def test_classifier_raises_when_the_plain_retry_also_fails():
 
 # ---------------------------------------------------------------------------
 # A failed step tries again before it gives up: see
-# docs/adr/0003-no-fabricated-fallbacks.md
+# docs/adr/0004-retry-before-giving-up.md
 # ---------------------------------------------------------------------------
 
 
