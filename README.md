@@ -40,16 +40,16 @@ Diplomatic, historical and economic issues between Korea and Japan are often rep
 
 > *"If a language model reads and cross-analyzes both countries' coverage, can it write an article that leans toward neither side?"*
 
-Answering that needs a way to measure neutrality, and this repository has not reached that point yet (see [Limitations](#limitations)).
+Answering that needs a way to measure neutrality, and this repository has not reached that point yet. What it did instead was close off the places where the result could turn into a falsehood — and that is how it came to see where a tool aimed at neutrality distorts things on its own (see [Accuracy and limitations](#accuracy-and-limitations)).
 
 ## Design decisions
 
 ### 1. Go through English as an intermediate language
 Korean and Japanese originals carry national sentiment and implicit framing in their word choice and tone. So the articles are not synthesized directly: each is first **summarized in English, with facts and positions separated**, and the synthesis works from those summaries.
-This is a **design intent** to strip first-language framing; whether it actually reduces bias has not been measured.
+This is a **design intent** to strip first-language framing; whether it actually reduces bias has not been measured. What did turn up is a case where this very step let the model's own distortion in (see [Accuracy and limitations](#accuracy-and-limitations)).
 
 ### 2. Take output through Pydantic schemas
-Instead of splitting on newlines or regexes, the pipeline uses OpenAI's `beta.chat.completions.parse` with **Pydantic v2** schemas. There is no hand-written parsing, and the comparison (shared facts / Korean emphasis / Japanese emphasis / framing divergence) arrives as typed data. The parse failure rate against the live API has not been measured.
+Instead of splitting on newlines or regexes, the pipeline uses OpenAI's `beta.chat.completions.parse` with **Pydantic v2** schemas. There is no hand-written parsing, and the comparison (shared facts / Korean emphasis / Japanese emphasis / framing divergence) arrives as typed data. An answer that does not fit the schema becomes a retry and then an error instead of passing quietly. The whole pipeline was run against the live API (`gpt-4o-mini`) on 2026-11-29; the failure rate itself was never measured over a sample.
 
 ### 3. Keep the UI apart from the logic
 - `src/nakoja/crawler/`: Selenium (headless Chrome) scrapers
@@ -123,10 +123,29 @@ pytest
 
 The four CSV files in `data/` are articles collected from the JoongAng Ilbo and Yomiuri Shimbun websites on 2024-11-23 (23 JoongAng articles; 25 Yomiuri articles, 13 of them with body text). They are a small sample for the demo and the tests. Copyright of the articles belongs to each publisher; do not redistribute them or use them for other purposes.
 
-## Limitations
+## Accuracy and limitations
 
-- **Neutrality is not measured.** There is no evaluation (human ratings or reference data) of whether the English step reduces bias or whether the synthesized article is actually balanced. The output is "designed to aim for neutrality".
-- **No code check that the LLM did not add or alter facts from the source articles.** The step 4 and 5 screenshots above show one: the Japanese source says `石破首相` (Shigeru Ishiba, in office since October 2024), yet the intermediate English summary names his predecessor, Fumio Kishida. Prior knowledge of the predecessor — in office for about three years until then — appears to outweigh the source text; the same slip came back in a 2026-11-29 run on `gpt-4o-mini`. The final article says Ishiba, but the contrast matrix keeps the wrong name.
+In a pipeline that aims at neutrality, a wrong output is not merely wrong — it is **distortion wearing the face of neutrality**. So the places where the result could turn into a falsehood were closed off first.
+
+- **A failed step never returns a fabricated result.** The summarizer and synthesizer used to swallow exceptions and return placeholder text, which the screen then presented as a finished neutral article. Now a step retries up to three times and otherwise stops with an error ([ADR 0003](docs/adr/0003-no-fabricated-fallbacks.md) · [0004](docs/adr/0004-retry-before-giving-up.md)).
+- **Articles without a body are kept out of the candidate list.** The sample holds rows where only the headline was collected; left in, the model would summarize an article it never read. The number dropped is printed on screen.
+- **Output comes back through schemas.** With no hand-written parsing, a malformed answer cannot pass quietly — it becomes a retry or an error.
+
+### The distortion came from the model, not from politics
+
+The step 4 and 5 screenshots above show it. The Japanese source says `石破首相` (Shigeru Ishiba, in office since October 2024), yet the intermediate English summary names his predecessor, **Fumio Kishida**. Both runs on 2026-11-29 (`gpt-4o-mini`) slipped at the same point; the final article says Ishiba, but the contrast matrix keeps the wrong name.
+
+What this project set out to guard against was **press framing and political stance**. The distortion that actually reached the article came from somewhere else. The predecessor, in office for about three years, is abundant in the training data; the newly appointed successor is not. The model followed that distribution rather than the source in front of it (an inference from what was observed). The intermediate step built to strip human bias introduced the model's own distributional bias instead.
+
+The gap in time made this clearer. The sample is from November 2024; the run is from November 2026, exactly two years later. The data had moved on in between, and the same name was still wrong at the same point. The pull toward the long-serving figure over the newly appointed one did not fade with time. Without picking the project back up two years later, there would have been no way to see that.
+
+So **the output of a tool built for neutrality is no exception to critical scrutiny either.** Treating bias and distortion as questions for journalism and politics alone means missing the same distortion when it arrives from the technical side. That, rather than the quality of any synthesized article, is the clearest finding in this repository.
+
+### Not verified
+
+- **Neutrality itself is not measured.** There is no human evaluation or reference data on whether the English step reduces bias or whether the synthesized article is balanced. The output is "designed to aim for neutrality".
+- No code catches a slip like the one above. There is still no check comparing names and dates against the source.
+- The full pipeline was run against the live API on 2026-11-29 (`gpt-4o-mini`), but the parse failure rate was never measured over a sample.
 - Two publishers, one day's sample. The choice of publishers itself shapes the result.
 - The scrapers follow the sites' structure as of November 2024 and may break when the sites change.
 
