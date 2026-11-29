@@ -115,8 +115,8 @@ Open `http://localhost:8501`. The **[샘플 데이터셋 즉시 로드]** (load 
 ```bash
 pytest
 ```
-- 10 unit tests. With a mocked OpenAI client they check **schema serialization and pipeline branches**. No API key, no network, no cost.
-- They do not measure the quality of the LLM output (factual accuracy, neutrality).
+- 25 unit tests (as run on 2026-11-29). With a mocked OpenAI client they check **schema serialization and pipeline branches**, including that a failed step raises instead of returning a fabricated result, and that retries happen. No API key, no network, no cost.
+- They do not measure the quality of the LLM output (factual accuracy, neutrality), nor how the live API behaves — the whole pipeline was run once against `gpt-4o-mini` on 2026-11-29, and that is all (see [Accuracy and limitations](#accuracy-and-limitations)).
 - GitHub Actions runs the same tests on every push (tests only, no deployment).
 
 ## Data
