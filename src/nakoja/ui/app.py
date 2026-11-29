@@ -37,6 +37,37 @@ def init_session_state():
         st.session_state.neutral_result = None
 
 
+# The bundled combined CSV has no country/outlet columns, so they are derived
+# from each article's URL domain.
+_DOMAIN_TO_SOURCE = {
+    "joongang.co.kr": (OUTLETS["jungang"]["country"], OUTLETS["jungang"]["name"]),
+    "yomiuri.co.jp": (OUTLETS["yomiuri"]["country"], OUTLETS["yomiuri"]["name"]),
+}
+
+
+def tag_source_by_url(df):
+    """Adds country/outlet columns from the URL domain, dropping unknown rows."""
+    domain = df["url"].astype(str).str.extract(r"https?://(?:www\.)?([^/]+)", expand=False)
+    source = domain.map(lambda d: _DOMAIN_TO_SOURCE.get(d))
+    df = df.copy()
+    df["country"] = source.map(lambda s: s[0] if s else None)
+    df["outlet"] = source.map(lambda s: s[1] if s else None)
+    return df[df["country"].notna()].reset_index(drop=True)
+
+
+# Crawled rows whose body was never captured carry the literal "No Content".
+# They must not reach the summarizer, which would otherwise describe an article
+# it never saw.
+MIN_BODY_CHARS = 100
+
+
+def with_article_body(df):
+    """Keeps only the rows that carry a usable article body."""
+    content = df["content"].astype(str).str.strip()
+    usable = content.ne("No Content") & content.str.len().gt(MIN_BODY_CHARS)
+    return df[usable].reset_index(drop=True)
+
+
 def load_offline_sample_data():
     """Loads pre-collected sample data from data/ directory."""
     jungang_csv = DATA_DIR / "jungang_articles_converted.csv"
@@ -45,6 +76,8 @@ def load_offline_sample_data():
 
     if combined_csv.exists():
         df_all = pd.read_csv(combined_csv)
+        if "country" not in df_all.columns or "outlet" not in df_all.columns:
+            df_all = tag_source_by_url(df_all)
         st.session_state.combined_df = df_all
         st.session_state.df_korean = df_all[df_all["country"] == "Korea"].reset_index(drop=True)
         st.session_state.df_japanese = df_all[df_all["country"] == "Japan"].reset_index(drop=True)
@@ -238,8 +271,14 @@ def run_app():
             selected_cat = st.selectbox("분석할 카테고리 선택:", categories)
 
             filtered_df = st.session_state.combined_df[st.session_state.combined_df["label"] == selected_cat]
-            k_articles = filtered_df[filtered_df["country"] == "Korea"].reset_index(drop=True)
-            j_articles = filtered_df[filtered_df["country"] == "Japan"].reset_index(drop=True)
+            k_all = filtered_df[filtered_df["country"] == "Korea"]
+            j_all = filtered_df[filtered_df["country"] == "Japan"]
+            k_articles = with_article_body(k_all)
+            j_articles = with_article_body(j_all)
+
+            skipped = (len(k_all) - len(k_articles)) + (len(j_all) - len(j_articles))
+            if skipped:
+                st.caption(f"본문이 수집되지 않은 기사 {skipped}건은 요약할 수 없어 후보에서 제외했습니다.")
 
             col_k, col_j = st.columns(2)
             with col_k:
