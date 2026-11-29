@@ -16,7 +16,23 @@ A pipeline that pairs JoongAng Ilbo and Yomiuri Shimbun articles on the same iss
 
 *Individual project (Oct–Nov 2024), building on the SW021 "ChatGPT for Business" program at Sungshin Women's University. The repository was formerly `LLM_NAKOJA` (app name LLM-NAKOJA).*
 
-![Neutralize4KRJP dashboard preview](./NAKOJA_Preview.png)
+![Step 5 — perspective contrast matrix and the neutral article in Korean and Japanese](./docs/images/step5-neutral-article.png)
+
+<details>
+<summary>Earlier steps — step 3 pair matching, step 4 intermediate English summaries</summary>
+
+![Step 3 — matching a Korean and a Japanese article on the same event](./docs/images/step3-pair-matching.png)
+
+![Step 4 — intermediate English summaries](./docs/images/step4-english-summary.png)
+
+</details>
+
+<details>
+<summary>Older screen — the first 2024 version, before the restructure</summary>
+
+![Dashboard of the older version](./NAKOJA_Preview.png)
+
+</details>
 
 ## Motivation
 
@@ -110,7 +126,7 @@ The four CSV files in `data/` are articles collected from the JoongAng Ilbo and 
 ## Limitations
 
 - **Neutrality is not measured.** There is no evaluation (human ratings or reference data) of whether the English step reduces bias or whether the synthesized article is actually balanced. The output is "designed to aim for neutrality".
-- No code check that the LLM did not add facts absent from the source articles.
+- **No code check that the LLM did not add or alter facts from the source articles.** The step 4 and 5 screenshots above show one: the Japanese source says `石破首相` (Shigeru Ishiba, in office since October 2024), yet the intermediate English summary names his predecessor, Fumio Kishida. Prior knowledge of the predecessor — in office for about three years until then — appears to outweigh the source text; the same slip came back in a 2026-11-29 run on `gpt-4o-mini`. The final article says Ishiba, but the contrast matrix keeps the wrong name.
 - Two publishers, one day's sample. The choice of publishers itself shapes the result.
 - The scrapers follow the sites' structure as of November 2024 and may break when the sites change.
 
